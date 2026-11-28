@@ -120,11 +120,29 @@ radii; Baumgardt & Hilker 2018, Baumgardt et al. 2023). Cite these when you use 
 1. `tools/fetch_baumgardt.py` (the catalogue) and `tools/a4_galaxy_ics.py galaxy --export-potential`
    (the live galaxy and its agama potential);
 2. `prepare.py` (agama): fits Odisseo's static MW (NFW + MN3 disc + Hernquist bulge) to the live model's
-   potential where the orbit goes, and integrates Pal 5 back in time in the live model's potential;
-3. `run_live.py`: Pal 5 as a hybrid Hermite cluster in the live galaxy through `ProductionRunner`,
-   forward to the present (rows per edge, snapshots, `.npz` restarts);
-4. `run_static.py`: the same stars as a plain Odisseo N-body system in the static fit;
-5. `analyse.py`: conservation, stripping, the stream track live vs static.
+   potential where the orbit goes (`--fit-from DIR` reuses an earlier fit), and integrates Pal 5 back in
+   time in the live model's agama potential (`back`) and in the static fit (`back_static`);
+3. `back_live.py` (GPU): Pal 5's start for the live arm, integrated back through the N-body galaxy itself
+   (below), and that galaxy at the back time;
+4. `run_live.py --back-live DIR`: Pal 5 as a hybrid Hermite cluster in the live galaxy through
+   `ProductionRunner`, forward to the present (rows per edge, snapshots, `.npz` restarts);
+5. `run_static.py`: the same stars as a plain Odisseo N-body system in the static fit, from `back_static`;
+6. `analyse.py`: conservation, stripping, the stream track live vs static.
+
+**The same potential back and forward (2026-11-28).** Each arm starts where its own potential puts today's
+cluster back in time, so each ends at today's observed position up to the cluster's own dynamics:
+
+- the static arm: today's orbit integrated back in the static fit (it returns to today to 2e-15);
+- the live arm: the N-body galaxy itself, run backwards by a velocity flip (the runner's KDK leapfrog is
+  time-symmetric: integrating `(x, -v)` forward by T and flipping back is integrating `(x, v)` backward by T),
+  with a massless tracer at today's position. `back_live.py` writes the galaxy at the back time
+  (`galaxy_back.npz`) and the tracer's back point; `run_live.py --back-live` starts the forward run from both.
+  Forward, the galaxy retraces its reversed path in its mean field only: N-body chaos and float32 decorrelate
+  the particles. On a short CPU span it retraces to round-off (the tracer returns to 4e-7 kpc after 0.24 kpc).
+
+Before, both arms started at the agama back point. The static arm then ran forward in a different potential,
+and the 1e6 N-body galaxy is not its smooth agama potential either. The results below (2026-11-27/28) used that
+start: their progenitors end 2.6 kpc (live) and 2.9 kpc (static) from Pal 5's observed position.
 
 `GC_SMALL=1` (the default) runs everything on CPU: galaxy 1e5 subsampled to 5000, M = 64, 2 Myr; 12-14 min
 end to end with nbconvert on this host, compile-dominated. `GC_SMALL=0 GC_RUN=0` only plots existing GPU

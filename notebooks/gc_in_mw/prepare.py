@@ -9,20 +9,27 @@
    NFW is neither). The residual force difference is "the live-vs-static potential
    difference" of the sanity check.
 2. Today's Galactocentric position/velocity of each GC (catalogue + astropy's frame),
-   integrated BACK by ``--t-gyr`` in the agama potential (the live galaxy's mean field).
-   That is where the live run starts the clusters.
-3. The same back point integrated FORWARD again in the agama potential (it returns to
-   today) and in the static fit: their separation at the present is the orbit-level
-   size of the live-vs-static difference the stream tracks are compared against.
+   integrated BACK by ``--t-gyr`` in EACH arm's own potential, so that each arm's point
+   orbit ends at today's observed position:
+   - ``back``: in the agama potential (the live galaxy's mean field). The live run can
+     start here, but the N-body galaxy is not its smooth potential (1.5 % median force
+     difference along the orbit at 1e6, ``field_check.py``): for the live arm,
+     ``back_live.py`` integrates back through the N-body galaxy itself;
+   - ``back_static``: in the static fit. ``run_static.py`` starts here.
+3. The yardstick: the agama back point integrated FORWARD in the agama potential and in
+   the static fit (the same start, two potentials): their separation at the present is
+   the orbit-level size of the live-vs-static potential difference.
 
 Writes ``prepare.json`` (fit, residuals, back points, orbit tracks) and ``prepare.npz``.
 
 usage: python prepare.py --potential mw_1000000.pot.ini [--names "Pal 5"] [--t-gyr 2]
+       then (GPU) back_live.py --galaxy mw_1000000.npz --prepare DIR --out DIR_BACK for the live arm
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 
@@ -43,6 +50,9 @@ def main(argv=None):
     p.add_argument("--dt", type=float, default=2e-4, help="orbit step (code units)")
     p.add_argument("--out", default=None, help="default $ODISSEO_GC_RUNS/prepare")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--fit-from", default=None,
+                   help="a previous prepare.py dir: reuse its fitted static parameters instead of refitting "
+                        "(the least-squares fit is not bitwise across environments)")
     a = p.parse_args(argv)
 
     import agama
@@ -94,8 +104,13 @@ def main(argv=None):
 
     nominal = gcmw.STATIC_NOMINAL
     theta0 = np.log([nominal[k] for k in names])
-    fit = least_squares(resid, theta0, bounds=(lo, hi), diff_step=1e-4, xtol=1e-8, ftol=1e-10)
-    best = model(fit.x)
+    if a.fit_from:
+        with open(os.path.join(a.fit_from, "prepare.json")) as fh:
+            best = dict(json.load(fh)["fit_params"])
+        print(f"[fit] reused from {a.fit_from}: {best}", flush=True)
+    else:
+        fit = least_squares(resid, theta0, bounds=(lo, hi), diff_step=1e-4, xtol=1e-8, ftol=1e-10)
+        best = model(fit.x)
     stats = {}
     on_orbit = np.arange(len(pts)) < 2400
     for label, q in (("nominal", dict(nominal)), ("fit", best)):
@@ -113,17 +128,25 @@ def main(argv=None):
     vc_live = np.sqrt(R * -acc_live(xp)[:, 0])
     vc_static = np.sqrt(R * -acc_static(xp)[:, 0])
 
+    # each arm starts where its OWN potential puts today's cluster --t-gyr ago (the static arm here; the live
+    # arm: back_live.py through the N-body galaxy, or ``back`` in its mean field)
+    xb_st, vb_st, back_st = gc.integrate_orbit(x_now, v_now, acc_static, -T, a.dt, n_out=400)
     xf_live, vf_live, fwd_live = gc.integrate_orbit(xb, vb, acc_live, T, a.dt, n_out=400)
-    xf_st, vf_st, fwd_st = gc.integrate_orbit(xb, vb, acc_static, T, a.dt, n_out=400)
-    sep = np.linalg.norm(fwd_live[:, :, 0] - fwd_st[:, :, 0], axis=-1)  # [n_out + 1, K]
+    xf_st, vf_st, fwd_st = gc.integrate_orbit(xb_st, vb_st, acc_static, T, a.dt, n_out=400)
+    # the yardstick: the same start (the agama back point), the two potentials
+    _, _, fwd_st_same = gc.integrate_orbit(xb, vb, acc_static, T, a.dt, n_out=400)
+    sep = np.linalg.norm(fwd_live[:, :, 0] - fwd_st_same[:, :, 0], axis=-1)  # [n_out + 1, K]
     rel_orbit = np.linalg.norm(acc_static(fwd_live[:, 0, 0]) - acc_live(fwd_live[:, 0, 0]), axis=1) / np.linalg.norm(
         acc_live(fwd_live[:, 0, 0]), axis=1)
     rec = dict(
         potential=os.path.abspath(a.potential), names=[row["name"] for row in table], t_gyr=a.t_gyr, T_code=T,
         dt=a.dt, frame=gc.frame_parameters(frame), fit_params=best, fit_free=names, fit_stats=stats,
         fit_region="2400 points along the back orbits (1 kpc jitter) + 600 over 3-30 kpc", nominal=nominal,
-        today=dict(x=x_now, v=v_now), back=dict(x=xb, v=vb),
+        fit_from=os.path.abspath(a.fit_from) if a.fit_from else None,
+        today=dict(x=x_now, v=v_now), back=dict(x=xb, v=vb), back_static=dict(x=xb_st, v=vb_st),
+        back_offset_static_vs_live_kpc=np.linalg.norm(xb_st - xb, axis=1) * gcmw.KPC,
         return_error_live=np.linalg.norm(xf_live - x_now, axis=1),
+        return_error_static=np.linalg.norm(xf_st - x_now, axis=1),
         present_offset_static_vs_live_kpc=sep[-1] * gcmw.KPC,
         max_offset_static_vs_live_kpc=sep.max(0) * gcmw.KPC,
         force_diff_along_orbit=dict(median=float(np.median(rel_orbit)), max=float(rel_orbit.max())),
@@ -132,10 +155,12 @@ def main(argv=None):
         table=[{k: v for k, v in row.items()} for row in table],
     )
     gcmw.write_json(os.path.join(out, "prepare.json"), rec)
-    np.savez(os.path.join(out, "prepare.npz"), back_track=back, fwd_live=fwd_live, fwd_static=fwd_st,
+    np.savez(os.path.join(out, "prepare.npz"), back_track=back, back_track_static=back_st, fwd_live=fwd_live,
+             fwd_static=fwd_st, fwd_static_same_start=fwd_st_same,
              R=R, vc_live=vc_live, vc_static=vc_static, fit_points=pts, a_live=a_live,
              a_static=acc_static(pts))
-    print(f"[orbit] {rec['names']}: back {a.t_gyr} Gyr -> x {xb.tolist()}; present offset static vs live "
+    print(f"[orbit] {rec['names']}: back {a.t_gyr} Gyr -> agama x {xb.tolist()}, static x {xb_st.tolist()} "
+          f"({rec['back_offset_static_vs_live_kpc']} kpc apart); same-start present offset static vs live "
           f"{rec['present_offset_static_vs_live_kpc']} kpc (max {rec['max_offset_static_vs_live_kpc']}); "
           f"vc(8 kpc) live {rec['vc_kms_at_8kpc']['live']:.1f} static {rec['vc_kms_at_8kpc']['static']:.1f} km/s",
           flush=True)
