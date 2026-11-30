@@ -140,6 +140,18 @@ cluster back in time, so each ends at today's observed position up to the cluste
   Forward, the galaxy retraces its reversed path in its mean field only: N-body chaos and float32 decorrelate
   the particles. On a short CPU span it retraces to round-off (the tracer returns to 4e-7 kpc after 0.24 kpc).
 
+**Result (2026-11-29/30, `runs/back_live_1e6` -> `pal5_live_samepot` vs `calib_static_samepot2`; calibration J's fit):**
+
+- the live progenitor ends **18 pc** from Pal 5's observed position, the static one **4 pc** (before: 2.6 and
+  2.9 kpc); they are 14 pc apart. The N-body back point is 1.28 kpc from the agama one;
+- bound mass at the present: live **23.8k**, static **30.2k** Msun (before: 17.0k and 29.3k). A 1e7 live run
+  with the old agama start keeps 23.6k (it ends 0.11 kpc from today: the 1e7 field is closer to agama). So the
+  1e6 arm's old 17.0k came from its orbit drifting 2.4 kpc, **not** from N-body heating by the 1e6 particles;
+  the remaining live-vs-static gap (opening after ~400 Myr) is the same at both resolutions;
+- stream tracks: |Δφ2| median 0.10 deg (max 0.75) against a width of 0.35 deg;
+- live: E - ledger drift <= 6.6e-8, |ΔP| <= 1.2e-8, 2107 of 4096 stars stripped, 2 re-plans, restores
+  bitwise; the reversed galaxy run took 17 min on one A100 (shared card, not a timing).
+
 Before, both arms started at the agama back point. The static arm then ran forward in a different potential,
 and the 1e6 N-body galaxy is not its smooth agama potential either. The results below (2026-11-27/28) used that
 start: their progenitors end 2.6 kpc (live) and 2.9 kpc (static) from Pal 5's observed position.

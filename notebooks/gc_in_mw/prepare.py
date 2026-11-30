@@ -48,6 +48,8 @@ def main(argv=None):
     p.add_argument("--names", nargs="+", default=["Pal 5"])
     p.add_argument("--t-gyr", type=float, default=2.0)
     p.add_argument("--dt", type=float, default=2e-4, help="orbit step (code units)")
+    p.add_argument("--live-dt", type=float, default=1e-3, help="the runs' dt: the span is whole segments of it")
+    p.add_argument("--live-steps", type=int, default=100, help="the runs' steps per segment")
     p.add_argument("--out", default=None, help="default $ODISSEO_GC_RUNS/prepare")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--fit-from", default=None,
@@ -70,7 +72,10 @@ def main(argv=None):
     table = gc.cluster_table(a.names, cat, frame=frame)
     x_now = np.array([row["x"] for row in table])
     v_now = np.array([row["v"] for row in table])
-    T = a.t_gyr * 1e3 / gcmw.TIME_MYR
+    # the runs' span exactly (run_live / run_static / back_live: whole segments of --live-steps at --live-dt), so
+    # the back points are where today's cluster was at the runs' start, not 1 Myr off (1 Gyr = 6.7069 code units)
+    seg = a.live_dt * a.live_steps
+    T = max(1, int(round(a.t_gyr * 1e3 / gcmw.TIME_MYR / seg))) * seg
     xb, vb, back = gc.integrate_orbit(x_now, v_now, acc_live, -T, a.dt, n_out=400)
 
     # --- the fit: where the orbits go ----------------------------------------

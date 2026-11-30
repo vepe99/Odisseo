@@ -210,3 +210,21 @@ def test_mass_and_radius_overrides(catalogue):
     assert mc.sum() == pytest.approx(2.5e-6)
     with pytest.raises(ValueError):
         gc.cluster_table(["Pal 5"], catalogue, mass="final")
+
+
+def test_integrate_orbit_samples_span_the_whole_interval():
+    """n_out + 1 samples, the last at the end (it was up to n_out steps short)."""
+    from odisseo import globular_clusters as gcm
+
+    def kepler(x):
+        r = np.linalg.norm(x, axis=1, keepdims=True)
+        return -x / r**3
+
+    x0, v0 = np.array([[1.0, 0.0, 0.0]]), np.array([[0.0, 1.0, 0.0]])
+    x, v, track = gcm.integrate_orbit(x0, v0, kepler, 6.7, 2e-4, n_out=400)
+    assert track.shape == (401, 1, 2, 3)
+    np.testing.assert_array_equal(track[0, :, 0], x0)
+    np.testing.assert_array_equal(track[-1, :, 0], x)
+    # evenly spaced: a circular orbit's sample k sits at angle k t / n_out
+    ang = np.unwrap(np.arctan2(track[:, 0, 0, 1], track[:, 0, 0, 0]))
+    np.testing.assert_allclose(ang, np.linspace(0, 6.7, 401), atol=1e-3)
