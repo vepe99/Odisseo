@@ -54,7 +54,7 @@ Many established direct N-body codes are already available, such as `PeTar` [@wa
 
 - **End-to-End Differentiable**: The entire simulation pipeline is differentiable. The final state of the particles is differentiable with respect to the initial parameters, including initial conditions, total time of integration, particle masses, and parameters of the external potentials.
 
-- **Modularity and Extensibility**: The code is highly modular. The functional design allows for individual components —-- such as integrators, external potentials, or initial condition generators --— to be easily swapped or extended by the user. This facilitates rapid prototyping and model testing.
+- **Modularity and Extensibility**: The code is highly modular. The functional design allows for individual components—such as integrators, external potentials, or initial condition generators-to be easily swapped or extended by the user. This facilitates rapid prototyping and model testing.
 
 - **JAX Native and Cross-Platform**: Built entirely on JAX, `Odisseo` enables end-to-end Just In Time (JIT) compilation for high performance (`jax.jit`), automatic vectorization (`jax.vmap`, or `jax.lax.map` for limited hardware resources) for trivial parallelization, and automatic differentiation (`jax.grad`). This ensures high performance across diverse hardware, including CPUs, GPUs, and TPUs. 
 
