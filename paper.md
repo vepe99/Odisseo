@@ -42,11 +42,12 @@ Inspired by the work on differentiable particle-spray method for stellar streams
 
 By providing a fully differentiable N-body simulator built on JAX [@jax:2018], `Odisseo` directly addresses the key bottlenecks of the standard inference pipeline (MCMC). Its differentiability allows for the direct use of simulation gradients to guide parameter inference, enabling a move from inefficient parameter searches to highly efficient, gradient-informed methods.
 
-`Odisseo` is designed with open-source, community-driven development in mind, providing a robust and accessible foundation that can be extended with new physics models and numerical methods.
+`Odisseo` is designed with open-source, community-driven development in mind, providing a robust and accessible foundation that can be extended with new physics models and numerical methods. The code philosophy and implementation are inspired by `astronomix` [@storcks_astronomix_2025],
+a differentiable (magneto)hydrodynamics code written in JAX.[@storcks_astronomix_2025].
 
 # State of the field
 
-Many established direct N-body codes are already available, such as `PeTar` [@wang_petar_2020], `NBODY6++GPU` [@wang_nbody6gpu_2015], written in low-level languages like C and C++, provide state-of-the-art accuracy and performance. In this context, `Odisseo` prioritizes maintainability, readability, and accessibility for community developments with this high-level Python codebase, facilitating fast prototyping of ideas and allowing for novel techniques in computational physics to be integrated easily, such as end-to-end automatic differentiability (see Sec. `Software Design`).
+Many established direct N-body codes are already available, such as `PeTar` [@wang_petar_2020], `NBODY6++GPU` [@wang_nbody6gpu_2015], written in low-level languages like C and C++, provide state-of-the-art accuracy and performance. In this context, `Odisseo` prioritizes maintainability, readability, and accessibility for community developments with this high-level Python codebase, facilitating fast prototyping of ideas and allowing for novel techniques in computational physics to be integrated easily, such as end-to-end automatic differentiability (see Sec. `Software Design`). 
 
 # Software Design
 
@@ -84,10 +85,10 @@ Examples on how to set up different problems are presented in the [documentation
 
 # AI usage disclosure
 
-Generative AI was used to generate documentation and part of the code. The quality and correctness of AI was assessed by mock examples that compare to established dynamics code such as `Gala` [@APW_Gala:2017], `Galpy` [@Bovy:2015] and `Galax` [@Starkman:2024].
+Generative AI was used to generate documentation and part of the code. The quality and correctness of AI was assessed by mock examples that compare to established dynamics code such as `gala` [@APW_Gala:2017], `galpy` [@Bovy:2015] and `galax` [@Starkman:2024].
 
 # Acknowledgements
 
-This project was made possible by funding from the Carl Zeiss Stiftung.
+This project was made possible by funding from the Carl Zeiss Stiftung. 
 
 # References
