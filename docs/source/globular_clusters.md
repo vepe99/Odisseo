@@ -156,12 +156,12 @@ Before, both arms started at the agama back point. The static arm then ran forwa
 and the 1e6 N-body galaxy is not its smooth agama potential either. The results below (2026-11-27/28) used that
 start: their progenitors end 2.6 kpc (live) and 2.9 kpc (static) from Pal 5's observed position.
 
-`GC_SMALL=1` (the default) runs everything on CPU: galaxy 1e5 subsampled to 5000, M = 64, 2 Myr; 12-14 min
+`GC_SMALL=1` (the default) runs everything on CPU: galaxy 1e5 subsampled to 5000, M = 64, 2 Myr (3 segments of 5 steps); 12-14 min
 end to end with nbconvert on this host, compile-dominated. `GC_SMALL=0 GC_RUN=0` only plots existing GPU
 outputs; that is how the committed figures were made:
 
 ```bash
-ODISSEO_GC_RUNS=... ODISSEO_GC_DATA=... GC_SMALL=0 GC_RUN=0 \
+ODISSEO_GC_RUNS=... ODISSEO_GC_DATA=... GC_SMALL=0 GC_RUN=0 GC_FIT_FROM=$ODISSEO_GC_RUNS/prepare_1gyr \
   jupyter nbconvert --to notebook --execute --inplace notebooks/gc_in_mw/Pal5_live_MW.ipynb
 ```
 

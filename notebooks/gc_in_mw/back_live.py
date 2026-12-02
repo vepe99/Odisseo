@@ -29,7 +29,7 @@ Outputs are resumable (rerun the same command; it continues from restart.npz).
 
 usage (GPU, through mn-scratch/bin/on-free-card):
   python back_live.py --galaxy mw_1000000.npz --prepare runs/prepare --out runs/back_live
-  CPU small mode: add --small (galaxy 5000, 2 segments x 5 steps)
+  CPU small mode: add --small (galaxy 5000, segments of 5 steps; prepare.py --live-steps 5)
 """
 
 from __future__ import annotations
@@ -65,12 +65,11 @@ def parse(argv=None):
     p.add_argument("--steps", type=int, default=100, help="steps per segment (the live run's)")
     p.add_argument("--restart-every", type=int, default=2)
     p.add_argument("--eps-g", type=float, default=None, help="galaxy softening (default 0.01 (N / 1e6)^(-1/3))")
-    p.add_argument("--small", action="store_true", help="CPU small mode: galaxy 5000, 2 segments x 5 steps")
+    p.add_argument("--small", action="store_true", help="CPU small mode: galaxy 5000, segments of 5 steps")
     p.add_argument("--out", required=True)
     a = p.parse_args(argv)
     if a.small:
-        a.n = a.n or 5000
-        a.t_gyr = a.t_gyr or 0.0015
+        a.n = a.n or 5000  # the span stays prepare's (run_live --small --back-live and run_static --small use it)
         a.steps = min(a.steps, 5)
         a.restart_every = 1
     return a
