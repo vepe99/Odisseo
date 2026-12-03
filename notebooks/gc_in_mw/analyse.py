@@ -5,14 +5,17 @@ Reads prepare.py's, run_live.py's and run_static.py's outputs; writes figures an
 ``summary.json`` into --out. numpy + matplotlib only (no JAX).
 
 The comparison (the sanity check):
-- the progenitors' present positions, live vs static, against the separation of the
-  POINT orbits in the live model's potential vs the static fit (prepare.py): that
-  separation is the orbit-level size of the live-vs-static potential difference;
+- the progenitors' present positions, live vs static, against today's observed position
+  (each arm starts where its own potential puts today's cluster back in time: the static
+  fit, prepare.py; the N-body galaxy, back_live.py with --back-live) and against the
+  separation of the POINT orbits from one start in the live model's potential vs the
+  static fit (prepare.py): the orbit-level size of the live-vs-static potential difference;
 - the stream tracks in each progenitor's own orbital frame (phi1 along the orbit,
   phi2 out of its plane, r / r_progenitor), which removes the orbital phase: their
   differences against the stream's own width.
 
-usage: python analyse.py --prepare runs/prepare --live runs/pal5_live --static runs/pal5_static --out figs
+usage: python analyse.py --prepare runs/prepare --back-live runs/back_live --live runs/pal5_live \
+         --static runs/pal5_static --out figs
 """
 
 from __future__ import annotations
@@ -88,6 +91,8 @@ def main(argv=None):
     p.add_argument("--prepare", required=True)
     p.add_argument("--live", required=True)
     p.add_argument("--static", required=True)
+    p.add_argument("--back-live", default=None,
+                   help="back_live.py's dir: the live point orbit is its N-body tracer (default: prepare's agama orbit)")
     p.add_argument("--out", required=True)
     p.add_argument("--at-myr", type=float, default=None,
                    help="compare at the live snapshot nearest this time (default: the last one)")
@@ -144,18 +149,33 @@ def main(argv=None):
     ax[0].set_xlabel("R [kpc]")
     ax[0].set_ylabel("v_c [km/s]")
     ax[0].legend()
-    sep = np.linalg.norm(pz["fwd_live"][:, 0, 0] - pz["fwd_static"][:, 0, 0], axis=-1) * gcmw.KPC
+    same = pz["fwd_static_same_start"] if "fwd_static_same_start" in pz.files else pz["fwd_static"]
+    sep = np.linalg.norm(pz["fwd_live"][:, 0, 0] - same[:, 0, 0], axis=-1) * gcmw.KPC
     tt = np.linspace(0, prep["t_gyr"] * 1e3, len(sep))
     ax[1].plot(tt, sep)
     ax[1].axvline(L["time"] * myr, color="k", ls=":", lw=0.8)
     ax[1].set_xlabel("t [Myr]")
-    ax[1].set_ylabel("point-orbit separation, live model vs static [kpc]")
+    ax[1].set_ylabel("point orbits from one start: live model vs static [kpc]")
     fig.savefig(os.path.join(a.out, "potential.png"), dpi=110)
 
     # ---- the stream -----------------------------------------------------------------
     nt = len(pz["fwd_live"])
     tq = np.linspace(0.0, t_end, nt)
-    point_live = np.array([np.interp(L["time"], tq, pz["fwd_live"][:, 0, 0, i]) for i in range(3)])
+    if a.back_live:  # the live point orbit through the N-body galaxy: the reversed run's tracer, time-reversed
+        trk = {}
+        with open(os.path.join(a.back_live, "track.jsonl")) as fh:
+            for line in fh:
+                r = json.loads(line)
+                trk[r["step"]] = r  # a resumed run repeats edges: keep the last
+        trk = [trk[k] for k in sorted(trk)]
+        t_rev = np.array([r["time"] for r in trk])
+        x_rev = np.array([np.array(r["x"])[0] for r in trk])
+        tq_live, x_live = (t_rev[-1] - t_rev)[::-1], x_rev[::-1]
+        live_label = "point orbit, live N-body galaxy (back_live)"
+    else:
+        tq_live, x_live = tq, pz["fwd_live"][:, 0, 0]
+        live_label = "point orbit, live model (agama)"
+    point_live = np.array([np.interp(L["time"], tq_live, x_live[:, i]) for i in range(3)])
     point_static = np.array([np.interp(L["time"], tq, pz["fwd_static"][:, 0, 0, i]) for i in range(3)])
     cL, vL = shrinking_centre(L["x"], L["v"], L["m"])
     cS, vS = shrinking_centre(S["x"], S["v"], S["m"])
@@ -169,15 +189,15 @@ def main(argv=None):
     both = np.isfinite(tL2) & np.isfinite(tS2)
     width = float(np.std(p2L[np.abs(p1L) > 1.0])) if np.any(np.abs(p1L) > 1.0) else float("nan")
     fig, ax = plt.subplots(2, 2, figsize=(13, 10), tight_layout=True)
-    fl, fs = pz["fwd_live"][:, 0, 0] * gcmw.KPC, pz["fwd_static"][:, 0, 0] * gcmw.KPC
+    fl, fs = x_live * gcmw.KPC, pz["fwd_static"][:, 0, 0] * gcmw.KPC
     for j, (i0, i1, lab) in enumerate(((0, 1, "y"), (0, 2, "z"))):
         axx = ax[0, j]
-        axx.plot(fl[:, i0], fl[:, i1], "k-", lw=0.6, alpha=0.5, label="point orbit, live model")
+        axx.plot(fl[:, i0], fl[:, i1], "k-", lw=0.6, alpha=0.5, label=live_label)
         axx.plot(fs[:, i0], fs[:, i1], "g-", lw=0.6, alpha=0.5, label="point orbit, static fit")
         axx.scatter(S["x"][:, i0] * gcmw.KPC, S["x"][:, i1] * gcmw.KPC, s=1, c="tab:orange", label="static N-body")
         axx.scatter(L["x"][:, i0] * gcmw.KPC, L["x"][:, i1] * gcmw.KPC, s=1, c="tab:blue", label="live MW")
         axx.plot(today[i0] * gcmw.KPC, today[i1] * gcmw.KPC, "r*", ms=9,
-                 label="Pal 5 today" if complete else f"point orbit (live model) at {L['time'] * myr:.0f} Myr")
+                 label="Pal 5 today" if complete else f"live point orbit at {L['time'] * myr:.0f} Myr")
         axx.set_xlabel("x [kpc]")
         axx.set_ylabel(f"{lab} [kpc]")
         axx.set_aspect("equal", "datalim")
@@ -206,6 +226,8 @@ def main(argv=None):
         static=dict(time_myr=S["time"] * myr, progenitor_kpc=cS * gcmw.KPC,
                     energy_drift_max=float(np.max(np.abs((es - es[0]) / es[0]))) if len(es) > 1 else None),
         today_kpc=today * gcmw.KPC,
+        live_start="back_live (N-body)" if a.back_live else "agama back point",
+        static_start=json.load(open(os.path.join(a.static, "run.json"))).get("back", "live (agama back point)"),
         progenitor_offset_live_vs_static_kpc=float(np.linalg.norm(cL - cS) * gcmw.KPC),
         complete=complete, compared_at_myr=L["time"] * myr, static_chunk_time_myr=S["time"] * myr,
         point_orbit_offset_live_model_vs_static_kpc=float(np.linalg.norm(point_live - point_static) * gcmw.KPC),

@@ -48,7 +48,7 @@ def _jsonable(x):
 # ---------------------------------------------------------------------------
 
 
-def load_galaxy(path: str, n: int | None = None, milky_way_sense: bool = True):
+def load_galaxy(path: str, n: int | None = None, milky_way_sense: bool = True, return_component: bool = False):
     """A galaxy IC of ``tools/a4_galaxy_ics.py``; ``n``: a fair per-component subsample.
 
     Every component block of the file is shuffled, so its first rows are a fair
@@ -60,11 +60,14 @@ def load_galaxy(path: str, n: int | None = None, milky_way_sense: bool = True):
     orbits must keep their sense relative to the disc. The model is symmetric under
     that rotation; the a4 'galaxy' disc has L_z > 0.
 
+    A file ``back_live.py`` wrote (``meta['milky_way_sense_applied']``: already recentred
+    and turned) is not turned again.
+
     Returns
     -------
     (np.ndarray, np.ndarray, dict)
         ``[n, 2, 3]`` float64 state, ``[n]`` masses, the file's ``meta`` (plus
-        ``flipped`` and ``com_removed``).
+        ``flipped`` and ``com_removed``), and with ``return_component`` the ``[n]`` component ids.
     """
     d = np.load(path, allow_pickle=False)
     state, mass, comp = d["state0"].astype(np.float64), d["mass"].astype(np.float64), d["component"]
@@ -86,9 +89,11 @@ def load_galaxy(path: str, n: int | None = None, milky_way_sense: bool = True):
     meta["com_removed"] = com.tolist()
     disc = comp == 0
     lz = np.sum(mass[disc] * (state[disc, 0, 0] * state[disc, 1, 1] - state[disc, 0, 1] * state[disc, 1, 0]))
-    meta["flipped"] = bool(milky_way_sense and lz > 0)
+    meta["flipped"] = bool(milky_way_sense and lz > 0 and not meta.get("milky_way_sense_applied"))
     if meta["flipped"]:
         state[:, :, 1:] *= -1.0  # (x, y, z) -> (x, -y, -z): a rotation, L_z -> -L_z
+    if return_component:
+        return state, mass, meta, comp
     return state, mass, meta
 
 

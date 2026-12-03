@@ -795,7 +795,8 @@ def integrate_orbit(x0: Any, v0: Any, accel: Any, t: float, dt: float, *, n_out:
     dt : float
         Step (magnitude).
     n_out : int
-        Also return ``n_out + 1`` evenly spaced samples (``[n_out + 1, K, 2, 3]``).
+        Also return ``n_out + 1`` evenly spaced samples (``[n_out + 1, K, 2, 3]``; the first at the
+        start, the last at ``t``; fewer when ``n_out`` exceeds the step count).
 
     Returns
     -------
@@ -805,7 +806,9 @@ def integrate_orbit(x0: Any, v0: Any, accel: Any, t: float, dt: float, *, n_out:
     n = max(1, int(round(abs(t) / dt)))
     h = t / n
     x, v = np.array(x0, float), np.array(v0, float)
-    every = max(1, n // n_out) if n_out else 0
+    # sample k at step round(k n / n_out): n_out + 1 samples, the last at the end (every n // n_out steps left the
+    # last sample up to n_out steps short of it, and the callers take the samples as evenly spaced over [0, t])
+    keep = set(np.round(np.linspace(0, n, n_out + 1)).astype(int).tolist()) if n_out else set()
     track = [np.stack([x, v], -2)] if n_out else None
     a = accel(x)
     for i in range(n):
@@ -813,7 +816,7 @@ def integrate_orbit(x0: Any, v0: Any, accel: Any, t: float, dt: float, *, n_out:
         x = x + h * v
         a = accel(x)
         v = v + 0.5 * h * a
-        if n_out and (i + 1) % every == 0:
+        if (i + 1) in keep:
             track.append(np.stack([x, v], -2))
     return (x, v, np.array(track)) if n_out else (x, v)
 

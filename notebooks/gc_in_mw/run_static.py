@@ -2,7 +2,8 @@
 """The sanity check's other arm: the same clusters as plain N-body systems in Odisseo's STATIC MW.
 
 The stars are the live run's (same catalogue rows, model, M and seed: the same
-realisation, at prepare.py's back points). Odisseo's own direct-sum leapfrog
+realisation), started where today's orbit integrated back in the static fit itself lies
+(prepare.py's ``back_static``; ``--back live``: the agama back point). Odisseo's own direct-sum leapfrog
 (``time_integration``, DIRECT_ACC_MATRIX, Plummer softening ``eps_c`` -- the live run's
 internal kernel) in the static potential prepare.py fitted to the live model
 (NFW + MN3 disc + Hernquist bulge, gcmw.static_config_params). No stripping
@@ -45,6 +46,9 @@ def main(argv=None):
                    help="'present' (catalogue), 'initial' (its lg M_ini) or Msun (globular_clusters.cluster_table)")
     p.add_argument("--r-half-pc", type=float, default=None, help="3D half-mass radius [pc] instead of the catalogue's")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--back", default="static", choices=("static", "live"),
+                   help="start point: 'static' (today's orbit integrated back in the static fit itself: the run "
+                        "ends at today's position) or 'live' (the agama back point, the pre-2026-11-28 start)")
     p.add_argument("--t-gyr", type=float, default=None)
     p.add_argument("--dt", type=float, default=2.5e-4, help="leapfrog step (code units)")
     p.add_argument("--static-param", action="append", default=[], metavar="KEY=VALUE",
@@ -75,7 +79,11 @@ def main(argv=None):
         prep = json.load(fh)
     os.makedirs(a.out, exist_ok=True)
     cat = gc.load_baumgardt(directory=a.catalogue)
-    centres = (np.array(prep["back"]["x"]), np.array(prep["back"]["v"]))
+    if a.back == "static" and "back_static" not in prep:
+        raise SystemExit(f"{a.prepare}/prepare.json has no back_static (written before 2026-11-28): rerun prepare.py, "
+                         "or pass --back live for the old start (the agama back point)")
+    back = prep["back_static"] if a.back == "static" else prep["back"]
+    centres = (np.array(back["x"]), np.array(back["v"]))
     xc, vc, mc, table = gc.clusters_from_catalogue(prep["names"], a.M, model=a.model, catalogue=cat,
                                                    centres=centres, seed=a.seed, mass=_mass_arg(a.mass), r_half_pc=a.r_half_pc, return_table=True)
     eps_c = a.eps_c or gc.default_cluster_softening(table)
@@ -105,7 +113,7 @@ def main(argv=None):
     gcmw.write_json(os.path.join(a.out, "run.json"), dict(
         names=prep["names"], M=a.M, model=a.model, seed=a.seed, t_gyr=t_gyr, dt=a.dt, chunks=a.chunks,
         steps_per_chunk=steps_chunk, eps_c=eps_c, static_params=static_params, backend=jax.default_backend(),
-        mass=a.mass, r_half_pc=a.r_half_pc,
+        mass=a.mass, r_half_pc=a.r_half_pc, back=a.back,
         table=[dict(name=r["name"], mass=r["mass"], mass_msun=r["mass_msun"], r_half_pc=r["r_half_pc"], w0=r["w0"])
                for r in table],
         device=str(jax.devices()[0]), cuda_visible=os.environ.get("CUDA_VISIBLE_DEVICES")))

@@ -120,18 +120,48 @@ radii; Baumgardt & Hilker 2018, Baumgardt et al. 2023). Cite these when you use 
 1. `tools/fetch_baumgardt.py` (the catalogue) and `tools/a4_galaxy_ics.py galaxy --export-potential`
    (the live galaxy and its agama potential);
 2. `prepare.py` (agama): fits Odisseo's static MW (NFW + MN3 disc + Hernquist bulge) to the live model's
-   potential where the orbit goes, and integrates Pal 5 back in time in the live model's potential;
-3. `run_live.py`: Pal 5 as a hybrid Hermite cluster in the live galaxy through `ProductionRunner`,
-   forward to the present (rows per edge, snapshots, `.npz` restarts);
-4. `run_static.py`: the same stars as a plain Odisseo N-body system in the static fit;
-5. `analyse.py`: conservation, stripping, the stream track live vs static.
+   potential where the orbit goes (`--fit-from DIR` reuses an earlier fit), and integrates Pal 5 back in
+   time in the live model's agama potential (`back`) and in the static fit (`back_static`);
+3. `back_live.py` (GPU): Pal 5's start for the live arm, integrated back through the N-body galaxy itself
+   (below), and that galaxy at the back time;
+4. `run_live.py --back-live DIR`: Pal 5 as a hybrid Hermite cluster in the live galaxy through
+   `ProductionRunner`, forward to the present (rows per edge, snapshots, `.npz` restarts);
+5. `run_static.py`: the same stars as a plain Odisseo N-body system in the static fit, from `back_static`;
+6. `analyse.py`: conservation, stripping, the stream track live vs static.
 
-`GC_SMALL=1` (the default) runs everything on CPU: galaxy 1e5 subsampled to 5000, M = 64, 2 Myr; 12-14 min
+**The same potential back and forward (2026-11-28).** Each arm starts where its own potential puts today's
+cluster back in time, so each ends at today's observed position up to the cluster's own dynamics:
+
+- the static arm: today's orbit integrated back in the static fit (it returns to today to 2e-15);
+- the live arm: the N-body galaxy itself, run backwards by a velocity flip (the runner's KDK leapfrog is
+  time-symmetric: integrating `(x, -v)` forward by T and flipping back is integrating `(x, v)` backward by T),
+  with a massless tracer at today's position. `back_live.py` writes the galaxy at the back time
+  (`galaxy_back.npz`) and the tracer's back point; `run_live.py --back-live` starts the forward run from both.
+  Forward, the galaxy retraces its reversed path in its mean field only: N-body chaos and float32 decorrelate
+  the particles. On a short CPU span it retraces to round-off (the tracer returns to 4e-7 kpc after 0.24 kpc).
+
+**Result (2026-11-29/30, `runs/back_live_1e6` -> `pal5_live_samepot` vs `calib_static_samepot2`; calibration J's fit):**
+
+- the live progenitor ends **18 pc** from Pal 5's observed position, the static one **4 pc** (before: 2.6 and
+  2.9 kpc); they are 14 pc apart. The N-body back point is 1.28 kpc from the agama one;
+- bound mass at the present: live **23.8k**, static **30.2k** Msun (before: 17.0k and 29.3k). A 1e7 live run
+  with the old agama start keeps 23.6k (it ends 0.11 kpc from today: the 1e7 field is closer to agama). So the
+  1e6 arm's old 17.0k came from its orbit drifting 2.4 kpc, **not** from N-body heating by the 1e6 particles;
+  the remaining live-vs-static gap (opening after ~400 Myr) is the same at both resolutions;
+- stream tracks: |Δφ2| median 0.10 deg (max 0.75) against a width of 0.35 deg;
+- live: E - ledger drift <= 6.6e-8, |ΔP| <= 1.2e-8, 2107 of 4096 stars stripped, 2 re-plans, restores
+  bitwise; the reversed galaxy run took 17 min on one A100 (shared card, not a timing).
+
+Before, both arms started at the agama back point. The static arm then ran forward in a different potential,
+and the 1e6 N-body galaxy is not its smooth agama potential either. The results below (2026-11-27/28) used that
+start: their progenitors end 2.6 kpc (live) and 2.9 kpc (static) from Pal 5's observed position.
+
+`GC_SMALL=1` (the default) runs everything on CPU: galaxy 1e5 subsampled to 5000, M = 64, 2 Myr (3 segments of 5 steps); 12-14 min
 end to end with nbconvert on this host, compile-dominated. `GC_SMALL=0 GC_RUN=0` only plots existing GPU
 outputs; that is how the committed figures were made:
 
 ```bash
-ODISSEO_GC_RUNS=... ODISSEO_GC_DATA=... GC_SMALL=0 GC_RUN=0 \
+ODISSEO_GC_RUNS=... ODISSEO_GC_DATA=... GC_SMALL=0 GC_RUN=0 GC_FIT_FROM=$ODISSEO_GC_RUNS/prepare_1gyr \
   jupyter nbconvert --to notebook --execute --inplace notebooks/gc_in_mw/Pal5_live_MW.ipynb
 ```
 
