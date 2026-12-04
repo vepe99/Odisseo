@@ -43,7 +43,7 @@ Inspired by the work on differentiable particle-spray method for stellar streams
 By providing a fully differentiable N-body simulator built on JAX [@jax:2018], `Odisseo` directly addresses the key bottlenecks of the standard inference pipeline (MCMC). Its differentiability allows for the direct use of simulation gradients to guide parameter inference, enabling a move from inefficient parameter searches to highly efficient, gradient-informed methods.
 
 `Odisseo` is designed with open-source, community-driven development in mind, providing a robust and accessible foundation that can be extended with new physics models and numerical methods. The code philosophy and implementation are inspired by `astronomix` [@storcks_astronomix_2025],
-a differentiable (magneto)hydrodynamics code written in JAX.[@storcks_astronomix_2025].
+a differentiable (magneto)hydrodynamics code written in JAX.
 
 # State of the field
 
