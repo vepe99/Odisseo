@@ -13,6 +13,11 @@ authors:
   - name: Giuseppe Viterbo
     orcid: 0009-0001-1864-8476
     affiliation: "1,2"
+
+  - name: René Pretsch
+    orcid: 0009-0000-1108-5474
+    affiliation: "2"
+
   - name: Tobias Buck
     orcid: 0000-0003-2027-399X
     affiliation: "1,2"
